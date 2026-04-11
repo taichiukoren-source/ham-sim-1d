@@ -82,3 +82,35 @@ def make_sample(location: str = 'tsukuba_jan') -> WeatherData:
         return WeatherData(T=T, phi=phi)
     else:
         raise ValueError(f"Unknown location: {location!r}")
+
+
+def interpolate(wea: WeatherData, dt_min: int) -> WeatherData:
+    """
+    1時間刻みの気象データを dt_min 分刻みに線形補間する。
+
+    EPW は毎時正時の値なので、1分刻みには時刻間を補間する。
+    最終時刻は先頭と連続するよう折り返す (年間ループ対応)。
+
+    Parameters
+    ----------
+    wea    : 1時間刻みの WeatherData
+    dt_min : 補間後のタイムステップ [分]  (例: 1)
+
+    Returns
+    -------
+    WeatherData  (n * 60/dt_min ステップ)
+    """
+    steps_per_hour = 60 // dt_min
+    n_hours = wea.n
+
+    # 折り返し用に先頭を末尾に追加
+    T_ext   = np.append(wea.T,   wea.T[0])
+    phi_ext = np.append(wea.phi, wea.phi[0])
+
+    t_orig = np.arange(n_hours + 1)                         # [0, 1, ..., n]
+    t_new  = np.arange(n_hours * steps_per_hour) / steps_per_hour  # [0, 1/k, 2/k, ...]
+
+    T_interp   = np.interp(t_new, t_orig, T_ext)
+    phi_interp = np.clip(np.interp(t_new, t_orig, phi_ext), 0.01, 0.999)
+
+    return WeatherData(T=T_interp, phi=phi_interp)
